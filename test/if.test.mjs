@@ -20,6 +20,7 @@ function harness({
   forkThrows,
   forkStopReason = 'completed',
   forkDispose,
+  forkResult,
   forkInherits = true,
   flat = false,
   inherited = [],
@@ -165,7 +166,7 @@ function harness({
         });
         if (forkThrows !== undefined) throw forkThrows;
         return {
-          result: Promise.resolve({
+          result: forkResult?.() ?? Promise.resolve({
             stopReason: forkStopReason,
             output: (() => {
               // A sequence scripts a judge that has to be asked more than once.
@@ -992,6 +993,35 @@ test('a failed judge leaves no message behind, only a command card', async () =>
   assert.equal(notice.run.args, '条件\n秘密指令');
   assert.match(notice.done.text, /^【\/if 未执行】/);
   assert.match(notice.done.text, /没有回答 Yes 或 No/);
+});
+
+test('cancelling an active judge disposes a published fork that ignores its launch signal', { timeout: 1500 }, async () => {
+  const controller = new AbortController();
+  let announce, settle;
+  const started = new Promise((resolve) => { announce = resolve; });
+  const judgeResult = new Promise((resolve) => { settle = resolve; });
+  const h = harness({
+    config: null,
+    fork: { text: 'YES' },
+    forkResult() {
+      announce();
+      return judgeResult;
+    },
+    forkDispose() {
+      settle({ stopReason: 'aborted', output: [] });
+    },
+  });
+  const queued = { id: 'cancel-before-result', role: 'user', content: [{ type: 'text', text: '/if 条件\n不应发出' }] };
+  const pending = h.preStep([queued], { signal: controller.signal });
+  await started;
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort(new Error('fixture cancelled'));
+  await assert.rejects(pending, /fixture cancelled/);
+  assert.equal(h.disposes.length, 1);
+  assert.equal(h.childGuardReleased(), true);
+  assert.equal(h.followups.length, 0);
+  assert.equal(h.calls.length, 0);
+  assert.equal(failureNotices(h.appends()).length, 1);
 });
 
 test('an aborted batch keeps a cancellation card for verdicts already judged', async () => {
