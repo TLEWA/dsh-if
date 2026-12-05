@@ -7,6 +7,8 @@
 
 ### 修复
 
+- 取消正在判断的 `/if` 回合时，立即释放已启动的判断子会话，不再等待模型自然结束。
+
 - 判断请求因内容安全审查被拒时（DSH 0.2.2-rc.5 新增的 `CONTENT_REFUSED`），`【/if 未执行】` 卡片
   直接说明「模型因内容安全审查拒绝回答」，不再把它当成普通判断失败并回显提供方的英文诊断。
   （回归测试：`a content refusal names the cause instead of echoing the provider sentence`）

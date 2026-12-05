@@ -6,6 +6,8 @@ All notable changes are documented here. Versions follow [Semantic Versioning](h
 
 ### Fixed
 
+- Cancelling a turn while `/if` is judging now disposes the already-running judge instead of waiting for it to finish.
+
 - A judge request refused by the model's content-safety review (the `CONTENT_REFUSED` code added in
   DSH 0.2.2-rc.5) now makes the `【/if 未执行】` card name that cause, instead of reporting it as an
   ordinary judging failure and echoing the provider's English diagnostic.
