@@ -487,6 +487,68 @@ test('without a header or selection the transcript judge falls back to the optio
   assert.equal(h.calls[0].model, 'deepseek-flash');
 });
 
+
+test('a background YES waits out a new parent turn before sending exactly once', async () => {
+  const h = harness({ fork: { text: 'YES' } });
+  h.agent.status = 'running';
+  const releases = [];
+  h.agent.whenIdle = () => new Promise((resolve) => releases.push(resolve));
+  assert.deepEqual(await invoke(h, ' 条件\n执行指令'), { kind: 'success', text: '已排队。' });
+  await waitFor(() => releases.length === 1);
+  assert.equal(h.forks.length, 1);
+  assert.equal(h.followups.length, 0, 'confirmed YES is not parked during a running turn');
+  releases[0]();  // another real turn has already started
+  await waitFor(() => releases.length === 2);
+  assert.equal(h.followups.length, 0, 'reverify after a stale idle observation');
+  h.agent.status = 'idle';
+  releases[1]();
+  await waitFor(() => h.followups.length === 1);
+  assert.deepEqual(h.followups[0].content, [{ type: 'text', text: '执行指令' }]);
+  assert.equal(h.followups[0].source.kind, 'user');
+  assert.ok(h.followups[0].id);
+});
+
+test('background YES pending delivery is cancelled on unload', async () => {
+  const h = harness({ fork: { text: 'YES' } });
+  h.agent.status = 'running';
+  let release;
+  h.agent.whenIdle = () => new Promise((resolve) => { release = resolve; });
+  await invoke(h, ' 条件\n执行指令');
+  await waitFor(() => typeof release === 'function');
+  h.dispose();
+  h.agent.status = 'idle';
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.followups.length, 0);
+});
+
+test('background YES never delivers into a replaced session', async () => {
+  const h = harness({ fork: { text: 'YES' } });
+  h.agent.status = 'running';
+  let release;
+  h.agent.whenIdle = () => new Promise((resolve) => { release = resolve; });
+  await invoke(h, ' 条件\n执行指令');
+  await waitFor(() => typeof release === 'function');
+  h.agent.session = { ...h.agent.session };
+  h.agent.status = 'idle';
+  release();
+  await waitFor(() => failureNotices(h.appends()).length === 1);
+  assert.match(failureNotices(h.appends())[0].done.text, /会话已变化/);
+  assert.equal(h.followups.length, 0);
+});
+
+test('background NO does not wait for idle or enqueue input', async () => {
+  const h = harness({ fork: { text: 'NO' } });
+  h.agent.status = 'running';
+  let idleCalls = 0;
+  h.agent.whenIdle = async () => { idleCalls++; };
+  await invoke(h, ' 条件\n执行指令');
+  await waitFor(() => h.disposes.length === 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(idleCalls, 0);
+  assert.equal(h.followups.length, 0);
+});
+
 test('forked judge NO verdict does not send the instruction', async () => {
   const h = harness({ fork: { text: 'NO' } });
   const result = await invoke(h, ' 用户已经吃过饭\n请再点一份');

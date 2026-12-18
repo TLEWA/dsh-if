@@ -151,7 +151,8 @@ before it would be read as part of the condition.
   shows up in the queue dock above the composer, so editing it edits condition and instruction.
 - `mode: background`: the 0.2.x behavior. The command returns "queued" at once and the judgement
   runs in a background task, outside the session queue. Because there is no queued entry to rewrite,
-  a failed judgement is recorded as an `if` command card explaining why.
+  a failed judgement is recorded as an `if` command card explaining why. On hosts with idle waiting,
+  a confirmed instruction is submitted when the session is idle. A timeout shows a failure card without sending a wake-up message.
 
 - `judgeRetries` (default 3, range 0-5): how many times to ask again when the judge does not answer
   exactly `Yes` or `No`; 0 means fail on the first invalid answer. Retries share the first attempt's
